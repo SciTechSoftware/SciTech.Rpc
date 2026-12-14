@@ -82,7 +82,19 @@ namespace SciTech.Rpc.Lightweight.Server
 
             protected override Task OnClientConnectedAsync(in ClientConnection client)
             {
-                return this.connectionHandler.RunPipelineClientAsync(client.Transport, this.endPoint, null);//, client.CancellationToken);
+                // Named pipe connections are not authenticated, like on the client side (see NamedPipeRpcConnection).
+                var establishedConnection = new EstablishedConnection(
+                    user: null,
+                    remoteName: null,
+                    endPoint: this.endPoint,
+                    authenticationKind: AuthenticationKind.None,
+                    remoteCertificate: null,
+                    isMutuallyAuthenticated: false,
+                    isEncrypted: false,
+                    isSigned: false,
+                    headers: null);
+
+                return this.connectionHandler.RunPipelineClientAsync(client.Transport, this.endPoint, establishedConnection);//, client.CancellationToken);
             }
 
             protected override void OnClientFaulted(in ClientConnection client, Exception exception)

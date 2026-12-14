@@ -15,6 +15,7 @@ using SciTech.Rpc.Server;
 using SciTech.Rpc.Server.Internal;
 using System;
 using System.Collections.Immutable;
+using System.Net;
 using System.Security.Principal;
 using System.Threading;
 
@@ -23,6 +24,8 @@ namespace SciTech.Rpc.NetGrpc.Server.Internal
     internal class GrpcCallContext : IRpcServerContext, IRpcServerContextBuilder
     {
         private readonly ServerCallContext callContext;
+
+        private EstablishedConnection? establishedConnection;
 
         internal GrpcCallContext(ServerCallContext callContext)
         {
@@ -33,7 +36,7 @@ namespace SciTech.Rpc.NetGrpc.Server.Internal
 
         public IPrincipal? User { get; set; }
 
-        public EstablishedConnection? EstablishedConnection => null;
+        public EstablishedConnection? EstablishedConnection => this.establishedConnection ??= CreateEstablishedConnection(this.callContext);
 
         public string? GetHeaderString(string key)
         {
@@ -66,6 +69,40 @@ namespace SciTech.Rpc.NetGrpc.Server.Internal
             }
 
             return default;
+        }
+
+        private static EstablishedConnection? CreateEstablishedConnection(ServerCallContext callContext)
+        {
+            Microsoft.AspNetCore.Http.HttpContext httpContext;
+            try
+            {
+                httpContext = callContext.GetHttpContext();
+            }
+            catch (InvalidOperationException)
+            {
+                // Not an ASP.NET Core call, e.g. a call context created by a test.
+                return null;
+            }
+
+            var connection = httpContext.Connection;
+            bool isHttps = httpContext.Request.IsHttps;
+            var clientCertificate = isHttps ? connection.ClientCertificate : null;
+            string? remoteName = connection.RemoteIpAddress is IPAddress remoteAddress
+                ? new IPEndPoint(remoteAddress, connection.RemotePort).ToString()
+                : null;
+
+            // The client certificate has been validated according to the HTTPS configuration of the server,
+            // e.g. Kestrel. The server has no IRpcServerEndPoint, since its end points are configured in ASP.NET Core.
+            return new EstablishedConnection(
+                user: null,
+                remoteName: remoteName,
+                endPoint: null,
+                authenticationKind: isHttps ? AuthenticationKind.Tls : AuthenticationKind.None,
+                remoteCertificate: clientCertificate,
+                isMutuallyAuthenticated: clientCertificate != null,
+                isEncrypted: isHttps,
+                isSigned: isHttps,
+                headers: null);
         }
     }
 }

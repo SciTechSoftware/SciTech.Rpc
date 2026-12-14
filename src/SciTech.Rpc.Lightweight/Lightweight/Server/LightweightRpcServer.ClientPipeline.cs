@@ -557,6 +557,10 @@ namespace SciTech.Rpc.Lightweight.Server
 
             private sealed class ActiveOperation : IDisposable
             {
+                private readonly object syncRoot = new object();
+
+                private bool isDisposed;
+
                 internal ActiveOperation(int messageId, CancellationTokenSource? cancellationSource)
                 {
                     this.MessageId = messageId;
@@ -574,18 +578,44 @@ namespace SciTech.Rpc.Lightweight.Server
 
                 private CancellationTokenSource? CancellationSource { get; }
 
+                /// <summary>
+                /// Cancels the operation, unless it has already finished. May be called concurrently with
+                /// <see cref="Dispose"/>, e.g. when the connection is closed while the operation finishes.
+                /// </summary>
                 internal void Cancel()
                 {
-                    this.IsCancellationRequested = true;
-                    this.CancellationSource?.Cancel();
+                    lock (this.syncRoot)
+                    {
+                        if (this.isDisposed)
+                        {
+                            return;
+                        }
 
-                    // A client-streaming handler may be waiting for stream data that will never arrive, even
-                    // if the operation is not cancellable (or the handler ignores the cancellation token).
-                    this.ClientStreamFeed?.Fault(new OperationCanceledException());
+                        this.IsCancellationRequested = true;
+                        this.CancellationSource?.Cancel();
+
+                        // A cancellation callback may have finished the operation (on this thread).
+                        if (!this.isDisposed)
+                        {
+                            // A client-streaming handler may be waiting for stream data that will never arrive, even
+                            // if the operation is not cancellable (or the handler ignores the cancellation token).
+                            this.ClientStreamFeed?.Fault(new OperationCanceledException());
+                        }
+                    }
                 }
 
                 public void Dispose()
                 {
+                    lock (this.syncRoot)
+                    {
+                        if (this.isDisposed)
+                        {
+                            return;
+                        }
+
+                        this.isDisposed = true;
+                    }
+
                     this.ClientStreamFeed?.Dispose();
                     this.CancellationSource?.Dispose();
                 }

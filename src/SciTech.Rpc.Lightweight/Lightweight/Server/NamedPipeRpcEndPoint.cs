@@ -35,6 +35,11 @@ namespace SciTech.Rpc.Lightweight.Server
             this.Scope = PipeUri.GetScope(uri);
         }
 
+        /// <summary>
+        /// Initializes a new named pipe end point <paramref name="pipeName"/>, with the <see cref="NamedPipeScope.Default"/>
+        /// scope.
+        /// </summary>
+        /// <exception cref="ArgumentException"><paramref name="pipeName"/> contains '?' or '#'.</exception>
         public NamedPipeRpcEndPoint(string pipeName)
             :this(pipeName, NamedPipeScope.Default)
         {
@@ -44,8 +49,9 @@ namespace SciTech.Rpc.Lightweight.Server
         /// Initializes a new named pipe end point <paramref name="pipeName"/>, with the specified <paramref name="scope"/>.
         /// Clients must use the same scope.
         /// </summary>
+        /// <exception cref="ArgumentException"><paramref name="pipeName"/> contains '?' or '#'.</exception>
         public NamedPipeRpcEndPoint(string pipeName, NamedPipeScope scope)
-            : this(PipeUri.CreateUri(pipeName, scope))
+            : this(PipeUri.CreateUri(pipeName ?? throw new ArgumentNullException(nameof(pipeName)), scope))
         {
         }
 

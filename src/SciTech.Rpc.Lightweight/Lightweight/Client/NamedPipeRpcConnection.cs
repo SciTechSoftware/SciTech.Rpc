@@ -39,9 +39,14 @@ namespace SciTech.Rpc.Lightweight.Client
         {
         }
         
+        /// <summary>
+        /// Initializes a new connection to the named pipe end point <paramref name="path"/>, with the
+        /// <see cref="NamedPipeScope.Default"/> scope.
+        /// </summary>
+        /// <exception cref="ArgumentException"><paramref name="path"/> contains '?' or '#'.</exception>
         public NamedPipeRpcConnection(
             string path,
-            IRpcClientOptions? options = null,            
+            IRpcClientOptions? options = null,
             LightweightOptions? lightweightOptions = null)
             : this(path, NamedPipeScope.Default, options, lightweightOptions)
         {
@@ -51,13 +56,14 @@ namespace SciTech.Rpc.Lightweight.Client
         /// Initializes a new connection to the named pipe end point <paramref name="path"/>, with the specified
         /// <paramref name="scope"/>, which must be the same as the scope of the end point.
         /// </summary>
+        /// <exception cref="ArgumentException"><paramref name="path"/> contains '?' or '#'.</exception>
         public NamedPipeRpcConnection(
             string path,
             NamedPipeScope scope,
             IRpcClientOptions? options = null,
             LightweightOptions? lightweightOptions = null)
             : this( 
-                  new RpcConnectionInfo(PipeUri.CreateUri(path, scope)), 
+                  new RpcConnectionInfo(PipeUri.CreateUri(path ?? throw new ArgumentNullException(nameof(path)), scope)),
                   options,
                   LightweightProxyGenerator.Default,
                   lightweightOptions)

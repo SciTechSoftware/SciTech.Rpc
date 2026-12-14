@@ -247,6 +247,20 @@ namespace SciTech.Rpc.Tests.Lightweight
             Assert.Throws<ArgumentException>(() => new NamedPipeRpcConnection(new RpcConnectionInfo(new Uri(uri))));
         }
 
+        /// <summary>
+        /// A query or fragment delimiter in the name would change or remove the scope of the URI.
+        /// </summary>
+        [TestCase("app#instance", NamedPipeScope.CurrentUser)]
+        [TestCase("app?scope=default", NamedPipeScope.CurrentUser)]
+        [TestCase("app?scope=currentuser", NamedPipeScope.Default)]
+        public void PipeName_Should_RejectQueryAndFragment(string pipeName, NamedPipeScope scope)
+        {
+            Assert.Throws<ArgumentException>(() => new NamedPipeRpcEndPoint(pipeName, scope));
+            Assert.Throws<ArgumentException>(() => new NamedPipeRpcConnection(pipeName, scope));
+            Assert.Throws<ArgumentException>(() => new NamedPipeRpcEndPoint(pipeName));
+            Assert.Throws<ArgumentException>(() => new NamedPipeRpcConnection(pipeName));
+        }
+
         [TestCase(NamedPipeScope.Default)]
         [TestCase(NamedPipeScope.Machine)]
         [TestCase(NamedPipeScope.CurrentUser)]

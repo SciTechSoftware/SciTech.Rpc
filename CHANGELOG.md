@@ -28,6 +28,9 @@ packages and parts of the public API, and the Lightweight discovery protocol.
 * **`IReadOnlyList<T>.FindIndex`** in SciTech.Core is renamed to `FindReadOnlyIndex`, to avoid ambiguities with
   `IList<T>.FindIndex`.
 * **Lightweight error details** are sent under the `scitech_rpc.error_details-bin` header.
+* **Named pipe names** passed to the `NamedPipeRpcEndPoint` and `NamedPipeRpcConnection` constructors must not
+  contain '?' or '#'. Everything after them was ignored, so e.g. "app#1" and "app#2" were the same end point, and a
+  query can now specify the scope of the end point (see `NamedPipeScope`). End point URIs are not affected.
 
 ### New features
 

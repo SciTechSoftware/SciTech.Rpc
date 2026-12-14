@@ -109,6 +109,8 @@ namespace SciTech.Rpc.Lightweight.Internal
 
         private static readonly char[] KeyValueSeparator = { '=' };
 
+        private static readonly char[] QueryAndFragmentDelimiters = { '?', '#' };
+
         internal static PipeNameHolder CreatePipeName(Uri uri)
         {
             string path = uri.AbsolutePath;
@@ -162,8 +164,15 @@ namespace SciTech.Rpc.Lightweight.Internal
         /// <summary>
         /// Creates a named pipe URI for <paramref name="pipeName"/> with the specified <paramref name="scope"/>.
         /// </summary>
+        /// <exception cref="ArgumentException"><paramref name="pipeName"/> contains a query or fragment delimiter, which
+        /// would change or remove the scope of the URI.</exception>
         internal static Uri CreateUri(string pipeName, NamedPipeScope scope)
         {
+            if (pipeName.IndexOfAny(QueryAndFragmentDelimiters) >= 0)
+            {
+                throw new ArgumentException($"The named pipe name '{pipeName}' must not contain '?' or '#'.", nameof(pipeName));
+            }
+
             string query = scope switch
             {
                 NamedPipeScope.Default => "",

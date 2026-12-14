@@ -26,6 +26,7 @@ using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
+using System.Threading;
 #if !NETFRAMEWORK
     using Microsoft.Win32.SafeHandles;
 #if NET
@@ -58,10 +59,13 @@ namespace SciTech.Rpc.Lightweight.Internal
 
         internal string PipeName { get; private set; }
 
+        /// <summary>
+        /// Withdraws the published pipe name. May be called more than once, and concurrently, e.g. by the server when
+        /// it stops and by its listener when it fails.
+        /// </summary>
         public void Dispose()
         {
-            this.mappedFile?.Dispose();
-            this.mappedFile = null;
+            Interlocked.Exchange(ref this.mappedFile, null)?.Dispose();
             this.PipeName = "";
         }
 

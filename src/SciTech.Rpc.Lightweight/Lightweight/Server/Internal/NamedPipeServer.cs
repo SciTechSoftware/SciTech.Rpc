@@ -115,7 +115,7 @@ namespace SciTech.Rpc.Lightweight.Server.Internal
             this.listenerCts = new CancellationTokenSource();
             var cancellationToken = this.listenerCts.Token;
             var listenerPipeServerStream = firstPipeServerStream;
-            Task.Run(() => this.ListenForConnectionsAsync(listenerPipeServerStream, pipeName, listenBacklog, cancellationToken)).Forget();
+            Task.Run(() => this.ListenForConnectionsAsync(pipeNameHolder, listenerPipeServerStream, listenBacklog, cancellationToken)).Forget();
 
             this.OnStarted();
         }
@@ -257,8 +257,9 @@ namespace SciTech.Rpc.Lightweight.Server.Internal
 
         [SuppressMessage("Design", "CA1031:Do not catch general exception types")]
         [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Transferred ownership")]
-        private async Task ListenForConnectionsAsync(NamedPipeServerStream firstPipeServerStream, string pipeName, int listenBacklog, CancellationToken cancellationToken)
+        private async Task ListenForConnectionsAsync(PipeNameHolder pipeNameHolder, NamedPipeServerStream firstPipeServerStream, int listenBacklog, CancellationToken cancellationToken)
         {
+            string pipeName = pipeNameHolder.PipeName;
             NamedPipeServerStream? pipeServerStream = firstPipeServerStream;
             try
             {
@@ -277,13 +278,24 @@ namespace SciTech.Rpc.Lightweight.Server.Internal
                         // same name.
                         pipeServerStream = CreatePipeServerStream(pipeName, listenBacklog, this.scope, false);
                     }
+                    catch
+                    {
+                        // The pipe disappears when the connected instance is closed, so its name must not stay published.
+                        pipeNameHolder.Dispose();
+                        throw;
+                    }
                     finally
                     {
                         PipeScheduler.ThreadPool.Schedule(this.RunClientAsync, new ClientConnection(pipe));
                     }
                 }
             }
-            catch (Exception ex) { this.OnServerFaulted(ex); }
+            catch (Exception ex)
+            {
+                // The listening instance is disposed below, so the pipe name must not stay published.
+                pipeNameHolder.Dispose();
+                this.OnServerFaulted(ex);
+            }
             finally
             {
                 if (pipeServerStream != null)

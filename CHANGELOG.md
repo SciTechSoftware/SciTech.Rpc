@@ -89,7 +89,8 @@ packages and parts of the public API, and the Lightweight discovery protocol.
   certificate had to pass the default validation.
 * **Security:** a named pipe server published the name of its pipe before creating it, and could briefly have no
   instance of the pipe after a connection, so another process could create a pipe with that name. The pipe is now
-  created before its name is published, and the next instance before a connected one is handed over.
+  created before its name is published, the next instance before a connected one is handed over, and the name is
+  withdrawn if the server stops listening because of an error.
 * On Linux and macOS, connecting to a named pipe end point without a server fails with
   `RpcCommunicationStatus.Unavailable`, like on Windows, instead of waiting until the connection is cancelled.
 * A Lightweight server could throw an `ObjectDisposedException` when a connection was closed, e.g. at shutdown,

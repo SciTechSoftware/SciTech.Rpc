@@ -59,6 +59,12 @@ packages and parts of the public API, and the Lightweight discovery protocol.
   and Negotiate (Kerberos was used), and must not be used on its own to decide that a caller is trusted.
   `EstablishedConnection.EndPoint` is the end point that a Lightweight connection was established through. Named
   pipe and NetGrpc calls also provide an `EstablishedConnection`.
+* **Named pipe scopes.** `NamedPipeScope` restricts who can find and connect to a named pipe end point, specified in
+  the end point URI (`lightweight.pipe://./name?scope=currentuser`) or by the new `NamedPipeRpcEndPoint` and
+  `NamedPipeRpcConnection` constructors. `CurrentUser` restricts the end point to the current user and, on Windows,
+  to the current session and integrity level, so an elevated and a non-elevated process don't connect to each other.
+  `Machine` (Windows only) always publishes the end point machine wide, and fails instead of falling back to the
+  session if the process can't create global objects. Both verify the owner of the pipe. `Default` is unchanged.
 * `SilentStreamingCancellation` option, connection priorities in `RpcConnectionManager`, the connection state
   `Connecting`, and the established connection in `IRpcServerContext`.
 
@@ -78,3 +84,6 @@ packages and parts of the public API, and the Lightweight discovery protocol.
 * Proxies are generated in a non-collectible assembly, which fixes crashes on .NET Framework x64.
 * On .NET Framework, a TLS end point ignored `SslServerOptions.RemoteCertificateValidationCallback`, so a client
   certificate had to pass the default validation.
+* **Security:** a named pipe server published the name of its pipe before creating it, and could briefly have no
+  instance of the pipe after a connection, so another process could create a pipe with that name. The pipe is now
+  created before its name is published, and the next instance before a connected one is handed over.

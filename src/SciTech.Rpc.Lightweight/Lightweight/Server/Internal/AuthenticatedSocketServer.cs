@@ -48,9 +48,13 @@ namespace SciTech.Rpc.Lightweight.Server.Internal
 
         private Socket? listener;
 
+        private readonly IRpcServerEndPoint rpcServerEndPoint;
+
         [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Cleanup")]
-        protected AuthenticatedSocketServer()
+        protected AuthenticatedSocketServer(IRpcServerEndPoint rpcServerEndPoint)
         {
+            this.rpcServerEndPoint = rpcServerEndPoint;
+
             this.RunClientAsync = async oClient =>
             {
                 if (oClient is ClientConnection client)
@@ -241,6 +245,9 @@ namespace SciTech.Rpc.Lightweight.Server.Internal
                                             establishedConnection = new EstablishedConnection(
                                                 user: null,
                                                 remoteName: remoteEndPoint.ToString(),
+                                                endPoint: this.rpcServerEndPoint,
+                                                authenticationKind: AuthenticationKind.Tls,
+                                                remoteCertificate: GetRemoteCertificate(sslStream),
                                                 isMutuallyAuthenticated: sslStream.IsMutuallyAuthenticated,
                                                 isEncrypted: sslStream.IsEncrypted,
                                                 isSigned: sslStream.IsSigned,
@@ -272,6 +279,9 @@ namespace SciTech.Rpc.Lightweight.Server.Internal
                                         establishedConnection = new EstablishedConnection(
                                             user: CreatePrincipal(negotiateStream.RemoteIdentity),
                                             remoteName: remoteEndPoint.ToString(),
+                                            endPoint: this.rpcServerEndPoint,
+                                            authenticationKind: AuthenticationKind.Negotiate,
+                                            remoteCertificate: null,
                                             isMutuallyAuthenticated: negotiateStream.IsMutuallyAuthenticated,
                                             isEncrypted: negotiateStream.IsEncrypted,
                                             isSigned: negotiateStream.IsSigned,
@@ -288,7 +298,16 @@ namespace SciTech.Rpc.Lightweight.Server.Internal
                                 }
                                 else if( authenticationOptions is AnonymousAuthenticationServerOptions)
                                 {
-                                    establishedConnection = EstablishedConnection.Empty;
+                                    establishedConnection = new EstablishedConnection(
+                                        user: null,
+                                        remoteName: remoteEndPoint.ToString(),
+                                        endPoint: this.rpcServerEndPoint,
+                                        authenticationKind: AuthenticationKind.None,
+                                        remoteCertificate: null,
+                                        isMutuallyAuthenticated: false,
+                                        isEncrypted: false,
+                                        isSigned: false,
+                                        headers: null);
                                 }
                                 else
                                 {
@@ -346,6 +365,15 @@ namespace SciTech.Rpc.Lightweight.Server.Internal
                 ClaimsIdentity claimsIdentity => new ClaimsPrincipal(claimsIdentity),
                 _ => new GenericPrincipal(identity, null),
             };
+        }
+
+        private static X509Certificate2? GetRemoteCertificate(SslStream sslStream)
+        {
+            // On .NET, SslStream doesn't dispose a remote certificate that has been retrieved.
+            var remoteCertificate = sslStream.RemoteCertificate;
+            return remoteCertificate != null
+                ? remoteCertificate as X509Certificate2 ?? new X509Certificate2(remoteCertificate)
+                : null;
         }
 
 

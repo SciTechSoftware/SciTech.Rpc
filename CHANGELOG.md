@@ -53,8 +53,14 @@ packages and parts of the public API, and the Lightweight discovery protocol.
 * **Lightweight protocol specification**, in [docs/lightweight-protocol.md](docs/lightweight-protocol.md).
 * **`EventForwarder`** in SciTech.Core forwards the subscriptions to an event of another object, with its own sender
   and optionally converted event args, e.g. for a service implementation that exposes an event of the object it wraps.
+* **How a connection was authenticated.** `EstablishedConnection.AuthenticationKind` tells whether a connection was
+  authenticated using TLS, Negotiate or in-process, or not at all, and `RemoteCertificate` is the client certificate
+  of a TLS connection. `IsMutuallyAuthenticated` means different things for TLS (a client certificate was accepted)
+  and Negotiate (Kerberos was used), and must not be used on its own to decide that a caller is trusted.
+  `EstablishedConnection.EndPoint` is the end point that a Lightweight connection was established through. Named
+  pipe and NetGrpc calls also provide an `EstablishedConnection`.
 * `SilentStreamingCancellation` option, connection priorities in `RpcConnectionManager`, the connection state
-  `Connecting`, and the end point and established connection in `IRpcServerContext`.
+  `Connecting`, and the established connection in `IRpcServerContext`.
 
 ### Fixes
 

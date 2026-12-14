@@ -100,6 +100,9 @@ namespace SciTech.Rpc.Lightweight.Server
                     new EstablishedConnection( 
                         Thread.CurrentPrincipal,
                         null,
+                        this.endPoint,
+                        AuthenticationKind.Inproc,
+                        remoteCertificate: null,
                         isMutuallyAuthenticated: endPoint.treatAsMutuallyAuthenticated,  
                         isEncrypted: true,  // Not really true, but no external entity could gain access to the data.
                         isSigned: true,     // Not really true, but no external entity could tamper with the data.

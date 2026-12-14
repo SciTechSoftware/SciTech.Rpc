@@ -234,6 +234,7 @@ namespace SciTech.Rpc.Lightweight.Server
             /// Create a new instance of a socket server
             /// </summary>
             internal RpcSslSocketServer(TcpRpcEndPoint rpcEndPoint, IRpcConnectionHandler connectionHandler, int maxRequestSize, ImmutableArrayList<AuthenticationServerOptions> authenticationOptions)
+                : base(rpcEndPoint)
             {
                 this.connectionHandler = connectionHandler;
                 this.rpcEndPoint = rpcEndPoint;

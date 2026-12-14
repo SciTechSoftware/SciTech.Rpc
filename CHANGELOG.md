@@ -87,3 +87,5 @@ packages and parts of the public API, and the Lightweight discovery protocol.
 * **Security:** a named pipe server published the name of its pipe before creating it, and could briefly have no
   instance of the pipe after a connection, so another process could create a pipe with that name. The pipe is now
   created before its name is published, and the next instance before a connected one is handed over.
+* On Linux and macOS, connecting to a named pipe end point without a server fails with
+  `RpcCommunicationStatus.Unavailable`, like on Windows, instead of waiting until the connection is cancelled.

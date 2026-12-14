@@ -47,6 +47,15 @@ namespace SciTech.Rpc.Tests.Lightweight
             Assert.AreEqual(5, await service.AddAsync(2, 3).DefaultTimeout());
         }
 
+        [TestCase(NamedPipeScope.Default)]
+        [TestCase(NamedPipeScope.CurrentUser)]
+        public async Task Connect_Should_Fail_WithoutServer(NamedPipeScope scope)
+        {
+            await using var connection = new NamedPipeRpcConnection(CreatePipeName(), scope);
+            var x = Assert.CatchAsync<RpcCommunicationException>(() => connection.ConnectAsync(CancellationToken.None).DefaultTimeout());
+            Assert.AreEqual(RpcCommunicationStatus.Unavailable, x.Status);
+        }
+
         [TestCase(NamedPipeScope.Default, NamedPipeScope.CurrentUser)]
         [TestCase(NamedPipeScope.CurrentUser, NamedPipeScope.Default)]
         public async Task Connect_Should_Fail_WithOtherScope(NamedPipeScope serverScope, NamedPipeScope clientScope)

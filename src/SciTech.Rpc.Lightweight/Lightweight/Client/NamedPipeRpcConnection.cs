@@ -124,7 +124,24 @@ namespace SciTech.Rpc.Lightweight.Client
 
                 try
                 {
-                    await pipeClientStream.ConnectAsync(cancellationToken).ContextFree();
+                    if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                    {
+                        await pipeClientStream.ConnectAsync(cancellationToken).ContextFree();
+                    }
+                    else
+                    {
+                        // On Unix, the pipe name is not looked up, so a missing end point is only detected when
+                        // connecting, which is retried until the timeout. A listening Unix domain socket queues
+                        // connection attempts, so a single attempt is enough.
+                        try
+                        {
+                            await pipeClientStream.ConnectAsync(0, cancellationToken).ContextFree();
+                        }
+                        catch (TimeoutException x)
+                        {
+                            throw new RpcCommunicationException(RpcCommunicationStatus.Unavailable, $"Failed to connect to named pipe at '{url}'", x);
+                        }
+                    }
 
                     if (lookupResult.RequiredOwner is SecurityIdentifier requiredOwner && RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
                     {

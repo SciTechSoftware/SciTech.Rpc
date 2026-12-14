@@ -28,6 +28,9 @@ packages and parts of the public API, and the Lightweight discovery protocol.
 * **`IReadOnlyList<T>.FindIndex`** in SciTech.Core is renamed to `FindReadOnlyIndex`, to avoid ambiguities with
   `IList<T>.FindIndex`.
 * **Lightweight error details** are sent under the `scitech_rpc.error_details-bin` header.
+* **Named pipe names** passed to the `NamedPipeRpcEndPoint` and `NamedPipeRpcConnection` constructors must not
+  contain '?' or '#'. Everything after them was ignored, so e.g. "app#1" and "app#2" were the same end point, and a
+  query can now specify the scope of the end point (see `NamedPipeScope`). End point URIs are not affected.
 
 ### New features
 
@@ -59,6 +62,12 @@ packages and parts of the public API, and the Lightweight discovery protocol.
   and Negotiate (Kerberos was used), and must not be used on its own to decide that a caller is trusted.
   `EstablishedConnection.EndPoint` is the end point that a Lightweight connection was established through. Named
   pipe and NetGrpc calls also provide an `EstablishedConnection`.
+* **Named pipe scopes.** `NamedPipeScope` restricts who can find and connect to a named pipe end point, specified in
+  the end point URI (`lightweight.pipe://./name?scope=currentuser`) or by the new `NamedPipeRpcEndPoint` and
+  `NamedPipeRpcConnection` constructors. `CurrentUser` restricts the end point to the current user and, on Windows,
+  to the current session and integrity level, so an elevated and a non-elevated process don't connect to each other.
+  `Machine` (Windows only) always publishes the end point machine wide, and fails instead of falling back to the
+  session if the process can't create global objects. Both verify the owner of the pipe. `Default` is unchanged.
 * `SilentStreamingCancellation` option, connection priorities in `RpcConnectionManager`, the connection state
   `Connecting`, and the established connection in `IRpcServerContext`.
 
@@ -78,3 +87,13 @@ packages and parts of the public API, and the Lightweight discovery protocol.
 * Proxies are generated in a non-collectible assembly, which fixes crashes on .NET Framework x64.
 * On .NET Framework, a TLS end point ignored `SslServerOptions.RemoteCertificateValidationCallback`, so a client
   certificate had to pass the default validation.
+* **Security:** a named pipe server published the name of its pipe before creating it, and could briefly have no
+  instance of the pipe after a connection, so another process could create a pipe with that name. The pipe is now
+  created before its name is published, the next instance before a connected one is handed over, and the name is
+  withdrawn if the server stops listening because of an error.
+* On Linux and macOS, connecting to a named pipe end point without a server fails with
+  `RpcCommunicationStatus.Unavailable`, like on Windows, instead of waiting until the connection is cancelled.
+* A Lightweight server could throw an `ObjectDisposedException` when a connection was closed, e.g. at shutdown,
+  while an operation finished.
+* The finalizer of a Lightweight connection whose constructor threw, e.g. for an invalid named pipe name, crashed the
+  process.

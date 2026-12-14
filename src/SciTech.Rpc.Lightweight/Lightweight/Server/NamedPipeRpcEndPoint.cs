@@ -9,6 +9,7 @@
 //
 #endregion
 
+using SciTech.Rpc.Lightweight.Internal;
 using SciTech.Rpc.Lightweight.Server.Internal;
 using SciTech.Rpc.Server;
 using SciTech.Threading;
@@ -31,16 +32,37 @@ namespace SciTech.Rpc.Lightweight.Server
         public NamedPipeRpcEndPoint(Uri uri)
         {
             this.uri = uri ?? throw new ArgumentNullException(nameof(uri));
+            this.Scope = PipeUri.GetScope(uri);
         }
 
+        /// <summary>
+        /// Initializes a new named pipe end point <paramref name="pipeName"/>, with the <see cref="NamedPipeScope.Default"/>
+        /// scope.
+        /// </summary>
+        /// <exception cref="ArgumentException"><paramref name="pipeName"/> contains '?' or '#'.</exception>
         public NamedPipeRpcEndPoint(string pipeName)
-            :this( new Uri( $"{WellKnownRpcSchemes.LightweightPipe}://./{pipeName}"))
+            :this(pipeName, NamedPipeScope.Default)
+        {
+        }
+
+        /// <summary>
+        /// Initializes a new named pipe end point <paramref name="pipeName"/>, with the specified <paramref name="scope"/>.
+        /// Clients must use the same scope.
+        /// </summary>
+        /// <exception cref="ArgumentException"><paramref name="pipeName"/> contains '?' or '#'.</exception>
+        public NamedPipeRpcEndPoint(string pipeName, NamedPipeScope scope)
+            : this(PipeUri.CreateUri(pipeName ?? throw new ArgumentNullException(nameof(pipeName)), scope))
         {
         }
 
         public override string DisplayName => this.uri.ToString();
 
         public override string HostName => this.uri.Host;
+
+        /// <summary>
+        /// Gets the scope of this end point, as specified by the "scope" query parameter of the end point URI.
+        /// </summary>
+        public NamedPipeScope Scope { get; }
 
         public override RpcConnectionInfo GetConnectionInfo(RpcServerId serverId)
         {

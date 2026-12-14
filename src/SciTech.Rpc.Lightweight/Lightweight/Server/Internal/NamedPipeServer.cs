@@ -20,6 +20,7 @@ using SciTech.Threading;
 using System;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.IO;
 using System.IO.Pipelines;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
@@ -46,10 +47,13 @@ namespace SciTech.Rpc.Lightweight.Server.Internal
 
         private Uri serverUri;
 
+        private readonly NamedPipeScope scope;
+
         [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Cleanup")]
         protected NamedPipeServer(Uri serverUri)
         {
             this.serverUri = serverUri;
+            this.scope = PipeUri.GetScope(serverUri);
 
             this.RunClientAsync = async oClient =>
             {
@@ -84,14 +88,34 @@ namespace SciTech.Rpc.Lightweight.Server.Internal
         /// <summary>
         /// Start listening as a server
         /// </summary>
+        [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Transferred ownership")]
+        [SuppressMessage("Reliability", "CA2025:Ensure tasks using 'IDisposable' instances complete before the instances are disposed", Justification = "Transferred ownership")]
         public void Listen(int listenBacklog = -1)
         {
             if (this.pipeNameHolder != null) throw new InvalidOperationException("Server is already running");
 
-            this.pipeNameHolder = PipeUri.CreatePipeName(this.serverUri);
+            var pipeNameHolder = PipeUri.CreatePipeName(this.serverUri);
+            string pipeName = pipeNameHolder.PipeName;
+            NamedPipeServerStream? firstPipeServerStream = null;
+            try
+            {
+                firstPipeServerStream = CreatePipeServerStream(pipeName, listenBacklog, this.scope, true);
+                // The pipe name is only published once the pipe exists, so that no other process can create
+                // a pipe with the same name.
+                pipeNameHolder.Publish();
+            }
+            catch
+            {
+                firstPipeServerStream?.Dispose();
+                pipeNameHolder.Dispose();
+                throw;
+            }
+
+            this.pipeNameHolder = pipeNameHolder;
             this.listenerCts = new CancellationTokenSource();
             var cancellationToken = this.listenerCts.Token;
-            Task.Run(() => this.ListenForConnectionsAsync(listenBacklog, cancellationToken)).Forget();
+            var listenerPipeServerStream = firstPipeServerStream;
+            Task.Run(() => this.ListenForConnectionsAsync(pipeNameHolder, listenerPipeServerStream, listenBacklog, cancellationToken)).Forget();
 
             this.OnStarted();
         }
@@ -125,28 +149,85 @@ namespace SciTech.Rpc.Lightweight.Server.Internal
         /// </summary>
         protected virtual void OnStarted() { }
 
-        private static NamedPipeServerStream CreatePipeServerStream(string pipeName, int listenBacklog)
+        /// <summary>
+        /// Creates an instance of the pipe.
+        /// </summary>
+        /// <param name="isFirstInstance"><c>true</c> if this is the first instance, which determines the security of the
+        /// pipe.</param>
+        private static NamedPipeServerStream CreatePipeServerStream(string pipeName, int listenBacklog, NamedPipeScope scope, bool isFirstInstance)
         {
             NamedPipeServerStream? pipeServerStream;
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
             {
+                var pipeSecurity = scope == NamedPipeScope.CurrentUser ? CreateCurrentUserSecurity() : CreateDefaultSecurity();
+
+                // An elevated (or otherwise higher integrity level) current user pipe gets a mandatory label with its
+                // integrity level, so that processes with a lower integrity level can't connect, even though they run
+                // as the same user. Setting the label requires WRITE_OWNER access.
+                SecurityIdentifier? integrityLevel = null;
+                if (scope == NamedPipeScope.CurrentUser && isFirstInstance)
+                {
+                    var currentIntegrityLevel = NativeMethods.GetCurrentIntegrityLevel();
+                    if (NativeMethods.GetIntegrityLevelRid(currentIntegrityLevel) > NativeMethods.MediumIntegrityLevelRid)
+                    {
+                        integrityLevel = currentIntegrityLevel;
+                    }
+                }
+
+                var additionalAccessRights = integrityLevel != null ? PipeAccessRights.TakeOwnership : 0;
 #if NET
-                var pipeSecurity = CreateDefaultSecurity();
-                pipeServerStream = NamedPipeServerStreamAcl.Create(pipeName, PipeDirection.InOut, listenBacklog, PipeTransmissionMode.Byte, System.IO.Pipes.PipeOptions.Asynchronous,0,0,pipeSecurity);
+                pipeServerStream = NamedPipeServerStreamAcl.Create(pipeName, PipeDirection.InOut, listenBacklog, PipeTransmissionMode.Byte, System.IO.Pipes.PipeOptions.Asynchronous,0,0,pipeSecurity, HandleInheritability.None, additionalAccessRights);
 #else
-                var pipeSecurity = CreateDefaultSecurity();
                 pipeServerStream = new NamedPipeServerStream(pipeName, PipeDirection.InOut, listenBacklog,
                     PipeTransmissionMode.Byte, System.IO.Pipes.PipeOptions.Asynchronous,
                     0, 0,
-                    pipeSecurity);
+                    pipeSecurity, HandleInheritability.None, additionalAccessRights);
 #endif
+                if (integrityLevel != null)
+                {
+                    try
+                    {
+                        // The label belongs to the pipe, so it also applies to later instances.
+                        NativeMethods.SetMandatoryLabel(pipeServerStream.SafePipeHandle, integrityLevel);
+                    }
+                    catch
+                    {
+                        pipeServerStream.Dispose();
+                        throw;
+                    }
+                }
             }
             else
             {
-                pipeServerStream = new NamedPipeServerStream(pipeName, PipeDirection.InOut, listenBacklog, PipeTransmissionMode.Byte, System.IO.Pipes.PipeOptions.Asynchronous);
+                var options = System.IO.Pipes.PipeOptions.Asynchronous;
+#if NET
+                if (scope == NamedPipeScope.CurrentUser)
+                {
+                    // Restricts the pipe to the current user, and verifies the user of connecting clients.
+                    options |= System.IO.Pipes.PipeOptions.CurrentUserOnly;
+                }
+#endif
+                pipeServerStream = new NamedPipeServerStream(pipeName, PipeDirection.InOut, listenBacklog, PipeTransmissionMode.Byte, options);
             }
 
             return pipeServerStream;
+        }
+
+        /// <summary>
+        /// Creates the security of a <see cref="NamedPipeScope.CurrentUser"/> pipe, which only the current user can access.
+        /// </summary>
+#if NET
+        [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+#endif
+        private static PipeSecurity CreateCurrentUserSecurity()
+        {
+            var sec = new PipeSecurity();
+            // Deny network access
+            sec.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.NetworkSid, null), PipeAccessRights.FullControl, AccessControlType.Deny));
+            using var identity = WindowsIdentity.GetCurrent();
+            var userId = identity.User ?? throw new InvalidOperationException("The current process has no user.");
+            sec.AddAccessRule(new PipeAccessRule(userId, PipeAccessRights.FullControl, AccessControlType.Allow));
+            return sec;
         }
 
 #if NET
@@ -176,40 +257,52 @@ namespace SciTech.Rpc.Lightweight.Server.Internal
 
         [SuppressMessage("Design", "CA1031:Do not catch general exception types")]
         [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Transferred ownership")]
-        private async Task ListenForConnectionsAsync(int listenBacklog, CancellationToken cancellationToken)
+        private async Task ListenForConnectionsAsync(PipeNameHolder pipeNameHolder, NamedPipeServerStream firstPipeServerStream, int listenBacklog, CancellationToken cancellationToken)
         {
+            string pipeName = pipeNameHolder.PipeName;
+            NamedPipeServerStream? pipeServerStream = firstPipeServerStream;
             try
             {
-                while (true)
+                Debug.Assert(!string.IsNullOrEmpty(pipeName));
+
+                while (!cancellationToken.IsCancellationRequested)
                 {
-                    string pipeName = this.PipeName;
-                    if (cancellationToken.IsCancellationRequested)
-                    {
-                        break;
-                    }
+                    await pipeServerStream.WaitForConnectionAsync(cancellationToken).ContextFree();
 
-                    Debug.Assert(!string.IsNullOrEmpty(pipeName));
-
-                    NamedPipeServerStream? pipeServerStream = CreatePipeServerStream(pipeName, listenBacklog); 
+                    var pipe = new StreamDuplexPipe(pipeServerStream);//, sendOptions, receiveOptions);
+                    pipeServerStream = null;
                     try
                     {
-                        await pipeServerStream.WaitForConnectionAsync(cancellationToken).ContextFree();
-
-                        var pipe = new StreamDuplexPipe(pipeServerStream);//, sendOptions, receiveOptions);
-                        pipeServerStream = null;
-
-                        PipeScheduler.ThreadPool.Schedule(this.RunClientAsync, new ClientConnection(pipe));
+                        // The next instance is created before the connected one is passed on (and can be closed).
+                        // As long as an instance of the pipe exists, no other process can create a pipe with the
+                        // same name.
+                        pipeServerStream = CreatePipeServerStream(pipeName, listenBacklog, this.scope, false);
+                    }
+                    catch
+                    {
+                        // The pipe disappears when the connected instance is closed, so its name must not stay published.
+                        pipeNameHolder.Dispose();
+                        throw;
                     }
                     finally
                     {
-                        if (pipeServerStream != null)
-                        {
-                            try { await pipeServerStream.DisposeAsync().ContextFree(); } catch { }
-                        }
+                        PipeScheduler.ThreadPool.Schedule(this.RunClientAsync, new ClientConnection(pipe));
                     }
                 }
             }
-            catch (Exception ex) { this.OnServerFaulted(ex); }
+            catch (Exception ex)
+            {
+                // The listening instance is disposed below, so the pipe name must not stay published.
+                pipeNameHolder.Dispose();
+                this.OnServerFaulted(ex);
+            }
+            finally
+            {
+                if (pipeServerStream != null)
+                {
+                    try { await pipeServerStream.DisposeAsync().ContextFree(); } catch { }
+                }
+            }
         }
 
         /// <summary>

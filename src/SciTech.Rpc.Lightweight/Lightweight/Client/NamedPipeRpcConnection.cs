@@ -19,6 +19,8 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO.Pipelines;
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -37,12 +39,31 @@ namespace SciTech.Rpc.Lightweight.Client
         {
         }
         
+        /// <summary>
+        /// Initializes a new connection to the named pipe end point <paramref name="path"/>, with the
+        /// <see cref="NamedPipeScope.Default"/> scope.
+        /// </summary>
+        /// <exception cref="ArgumentException"><paramref name="path"/> contains '?' or '#'.</exception>
         public NamedPipeRpcConnection(
             string path,
-            IRpcClientOptions? options = null,            
+            IRpcClientOptions? options = null,
+            LightweightOptions? lightweightOptions = null)
+            : this(path, NamedPipeScope.Default, options, lightweightOptions)
+        {
+        }
+
+        /// <summary>
+        /// Initializes a new connection to the named pipe end point <paramref name="path"/>, with the specified
+        /// <paramref name="scope"/>, which must be the same as the scope of the end point.
+        /// </summary>
+        /// <exception cref="ArgumentException"><paramref name="path"/> contains '?' or '#'.</exception>
+        public NamedPipeRpcConnection(
+            string path,
+            NamedPipeScope scope,
+            IRpcClientOptions? options = null,
             LightweightOptions? lightweightOptions = null)
             : this( 
-                  new RpcConnectionInfo( new Uri($"{WellKnownRpcSchemes.LightweightPipe}://./{path}" )), 
+                  new RpcConnectionInfo(PipeUri.CreateUri(path ?? throw new ArgumentNullException(nameof(path)), scope)),
                   options,
                   LightweightProxyGenerator.Default,
                   lightweightOptions)
@@ -58,6 +79,7 @@ namespace SciTech.Rpc.Lightweight.Client
                   proxyGenerator,
                   lightweightOptions)
         {
+            this.Scope = connectionInfo?.HostUrl is Uri url ? PipeUri.GetScope(url) : NamedPipeScope.Default;
         }
 
 
@@ -66,6 +88,11 @@ namespace SciTech.Rpc.Lightweight.Client
         public override bool IsMutuallyAuthenticated => false;
 
         public override bool IsSigned => false;
+
+        /// <summary>
+        /// Gets the scope of the named pipe end point, as specified by the "scope" query parameter of the end point URI.
+        /// </summary>
+        public NamedPipeScope Scope { get; }
 
         [EditorBrowsable(EditorBrowsableState.Never)]
         protected override async Task<IDuplexPipe> ConnectPipelineAsync(int sendMaxMessageSize, int receiveMaxMessageSize, CancellationToken cancellationToken)
@@ -76,17 +103,56 @@ namespace SciTech.Rpc.Lightweight.Client
             if (this.ConnectionInfo.HostUrl is Uri url)
             {
 #pragma warning disable CA2000 // Dispose objects before losing scope
-                string pipeName = PipeUri.LookupPipeName(url);
+                var lookupResult = PipeUri.LookupPipeName(url);
+                string pipeName = lookupResult.PipeName;
                 if( string.IsNullOrEmpty(pipeName ))
                 {
                     throw new RpcCommunicationException(RpcCommunicationStatus.Unavailable, $"Failed to connect to named pipe at '{url}'");
                 }
 
-                NamedPipeClientStream? pipeClientStream = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, System.IO.Pipes.PipeOptions.Asynchronous);
+                var pipeOptions = System.IO.Pipes.PipeOptions.Asynchronous;
+                var impersonationLevel = TokenImpersonationLevel.None;
+                if (this.Scope != NamedPipeScope.Default)
+                {
+                    // Only lets the server identify the client, not impersonate it.
+                    impersonationLevel = TokenImpersonationLevel.Identification;
+                }
+#if NET
+                if (this.Scope == NamedPipeScope.CurrentUser && !RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                {
+                    // Verifies that the server runs as the current user. On Windows, the owner of the pipe is verified
+                    // instead (see PipeLookupResult.RequiredOwner), the same way for all target frameworks.
+                    pipeOptions |= System.IO.Pipes.PipeOptions.CurrentUserOnly;
+                }
+#endif
+
+                NamedPipeClientStream? pipeClientStream = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, pipeOptions, impersonationLevel);
 
                 try
                 {
-                    await pipeClientStream.ConnectAsync(cancellationToken).ContextFree();
+                    if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                    {
+                        await pipeClientStream.ConnectAsync(cancellationToken).ContextFree();
+                    }
+                    else
+                    {
+                        // On Unix, the pipe name is not looked up, so a missing end point is only detected when
+                        // connecting, which is retried until the timeout. A listening Unix domain socket queues
+                        // connection attempts, so a single attempt is enough.
+                        try
+                        {
+                            await pipeClientStream.ConnectAsync(0, cancellationToken).ContextFree();
+                        }
+                        catch (TimeoutException x)
+                        {
+                            throw new RpcCommunicationException(RpcCommunicationStatus.Unavailable, $"Failed to connect to named pipe at '{url}'", x);
+                        }
+                    }
+
+                    if (lookupResult.RequiredOwner is SecurityIdentifier requiredOwner && RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                    {
+                        PipeUri.VerifyPipeOwner(pipeClientStream, requiredOwner, url);
+                    }
 
                     //var sendOptions = new System.IO.Pipelines.PipeOptions(
                     //    pauseWriterThreshold: sendMaxMessageSize * 2, resumeWriterThreshold: sendMaxMessageSize,

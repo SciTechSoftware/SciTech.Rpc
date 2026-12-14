@@ -70,3 +70,5 @@ packages and parts of the public API, and the Lightweight discovery protocol.
 * A Lightweight connection is reset when a write fails, and the client receive loop no longer waits for itself
   when closing.
 * Proxies are generated in a non-collectible assembly, which fixes crashes on .NET Framework x64.
+* On .NET Framework, a TLS end point ignored `SslServerOptions.RemoteCertificateValidationCallback`, so a client
+  certificate had to pass the default validation.

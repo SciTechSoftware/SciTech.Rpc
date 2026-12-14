@@ -210,7 +210,13 @@ namespace SciTech.Rpc.Lightweight.Server.Internal
 
                                     if (sslOptions.ServerCertificate != null)
                                     {
+#if NET
                                         var sslStream = new SslStream(socketStream);
+#else
+                                        // .NET Framework has no SslServerAuthenticationOptions, so the validation
+                                        // callback is provided to the SslStream.
+                                        var sslStream = new SslStream(socketStream, false, sslOptions.RemoteCertificateValidationCallback);
+#endif
                                         try
                                         {
 #if NET

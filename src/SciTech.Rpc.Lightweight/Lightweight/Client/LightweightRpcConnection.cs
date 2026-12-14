@@ -73,6 +73,13 @@ namespace SciTech.Rpc.Lightweight.Client
 
         ~LightweightRpcConnection()
         {
+            // The finalizer also runs if a constructor threw before the base class was initialized, e.g. when the
+            // arguments of a derived class constructor were validated.
+            if (this.SyncRoot is null)
+            {
+                return;
+            }
+
             TaskCompletionSource<RpcPipelineClient>? connectionTcs;
             RpcPipelineClient? connectedClient;
             lock (this.SyncRoot)

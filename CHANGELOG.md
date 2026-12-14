@@ -91,3 +91,5 @@ packages and parts of the public API, and the Lightweight discovery protocol.
   `RpcCommunicationStatus.Unavailable`, like on Windows, instead of waiting until the connection is cancelled.
 * A Lightweight server could throw an `ObjectDisposedException` when a connection was closed, e.g. at shutdown,
   while an operation finished.
+* The finalizer of a Lightweight connection whose constructor threw, e.g. for an invalid named pipe name, crashed the
+  process.

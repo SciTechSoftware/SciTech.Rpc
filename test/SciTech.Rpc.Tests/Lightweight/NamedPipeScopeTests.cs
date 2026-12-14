@@ -86,6 +86,9 @@ namespace SciTech.Rpc.Tests.Lightweight
         }
 
         [Test]
+#if NET
+        [SupportedOSPlatform("windows")]
+#endif
         public void CurrentUserEndPoint_Should_OnlyGrantAccessToCurrentUser()
         {
             if (!IsWindows) throw new IgnoreException("Windows only.");
@@ -189,6 +192,9 @@ namespace SciTech.Rpc.Tests.Lightweight
 
         [Test]
         [Category(ElevatedCategory)]
+#if NET
+        [SupportedOSPlatform("windows")]
+#endif
         public async Task Call_Should_Succeed_WithMachineScope()
         {
             if (!IsWindows) throw new IgnoreException("Windows only.");

@@ -142,18 +142,10 @@ namespace SciTech.Rpc.Client
         {
             lock (this.SyncRoot)
             {
-                if (this.serviceInstances.TryGetValue(refObjectId, out var servicesList))
+                var existingService = this.TryGetServiceInstance_Locked<TService>(refObjectId, ref implementedServices, syncContext);
+                if (existingService != null)
                 {
-                    foreach (var wService in servicesList)
-                    {
-                        if (wService.TryGetTarget(out var proxyBase)
-                            && proxyBase is TService service
-                            && proxyBase.SyncContext == syncContext
-                            && proxyBase.ImplementsServices(implementedServices))
-                        {
-                            return service;
-                        }
-                    }
+                    return existingService;
                 }
             }
 
@@ -162,20 +154,13 @@ namespace SciTech.Rpc.Client
 
             lock (this.SyncRoot)
             {
-                if (this.serviceInstances.TryGetValue(refObjectId, out var servicesList))
+                var existingService = this.TryGetServiceInstance_Locked<TService>(refObjectId, ref implementedServices, syncContext);
+                if (existingService != null)
                 {
-                    foreach (var wService in servicesList)
-                    {
-                        if (wService.TryGetTarget(out var proxyBase)
-                            && proxyBase is TService service
-                            && proxyBase.SyncContext == syncContext
-                            && proxyBase.ImplementsServices(implementedServices))
-                        {
-                            return service;
-                        }
-                    }
+                    return existingService;
                 }
-                else
+
+                if (!this.serviceInstances.TryGetValue(refObjectId, out var servicesList))
                 {
                     servicesList = new List<WeakReference<RpcProxyBase>>();
                     this.serviceInstances.Add(refObjectId, servicesList);
@@ -186,6 +171,58 @@ namespace SciTech.Rpc.Client
 
                 return (TService)(object)serviceInstance;
             }
+        }
+
+        /// <summary>
+        /// Gets an existing proxy of the object, if there's one for <typeparamref name="TService"/> and
+        /// <paramref name="syncContext"/>. The services of a published object don't change, so the services known by
+        /// any of its proxies are given to the others, and returned in <paramref name="implementedServices"/>.
+        /// </summary>
+        /// <exception cref="RpcFailureException">Thrown with <see cref="RpcFailure.InvalidData"/> if the known services of the object don't match.</exception>
+        private TService? TryGetServiceInstance_Locked<TService>(
+            RpcObjectId objectId,
+            ref IReadOnlyCollection<string>? implementedServices,
+            SynchronizationContext? syncContext) where TService : class
+        {
+            if (!this.serviceInstances.TryGetValue(objectId, out var servicesList))
+            {
+                return null;
+            }
+
+            var knownServices = implementedServices?.Count > 0 ? implementedServices : null;
+            TService? existingService = null;
+            foreach (var wService in servicesList)
+            {
+                if (!wService.TryGetTarget(out var proxyBase))
+                {
+                    continue;
+                }
+
+                if (knownServices == null && proxyBase.ImplementedServices.Count > 0)
+                {
+                    knownServices = proxyBase.ImplementedServices;
+                }
+
+                if (existingService == null && proxyBase is TService service && proxyBase.SyncContext == syncContext)
+                {
+                    existingService = service;
+                }
+            }
+
+            if (knownServices != null)
+            {
+                foreach (var wService in servicesList)
+                {
+                    if (wService.TryGetTarget(out var proxyBase))
+                    {
+                        proxyBase.UpdateImplementedServices(knownServices);
+                    }
+                }
+
+                implementedServices = knownServices;
+            }
+
+            return existingService;
         }
     }
 }

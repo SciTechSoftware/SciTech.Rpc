@@ -243,22 +243,43 @@ namespace SciTech.Rpc.Client.Internal
             }
 
 
-            if (this.queryServicesMethodDef == null)
+            HashSet<string> implementedServices;
+            try
             {
-                // Don't care if it's created multiple times, it's just a small data class
-                this.queryServicesMethodDef = this.CreateDynamicMethodDef<RpcObjectRequest, RpcServicesQueryResponse>(
-                    "SciTech.Rpc.RpcService", "QueryServices");
+                if (this.queryServicesMethodDef == null)
+                {
+                    // Don't care if it's created multiple times, it's just a small data class
+                    this.queryServicesMethodDef = this.CreateDynamicMethodDef<RpcObjectRequest, RpcServicesQueryResponse>(
+                        "SciTech.Rpc.RpcService", "QueryServices");
+                }
+
+                var servicesResponse = await this.CallUnaryMethodCoreAsync<RpcObjectRequest, RpcServicesQueryResponse>(
+                    this.queryServicesMethodDef,
+                    new RpcObjectRequest(this.objectId),
+                    CancellationToken.None).ContextFree();
+
+                implementedServices = this.SetImplementedServices(servicesResponse.ImplementedServices);
+                if (this.Channel is RpcChannel rpcChannel)
+                {
+                    rpcChannel.UpdateImplementedServices(this.objectId, implementedServices);
+                }
+            }
+            catch (Exception e)
+            {
+                lock (this.SyncRoot)
+                {
+                    this.servicesTcs = null;
+                }
+
+                newServicesTcs!.SetException(e);
+                // The exception is rethrown to this caller, so it should not be reported as unobserved if no other
+                // caller waits for the query.
+                _ = newServicesTcs.Task.Exception;
+                throw;
             }
 
-            var servicesResponse = await this.CallUnaryMethodCoreAsync<RpcObjectRequest, RpcServicesQueryResponse>(
-                this.queryServicesMethodDef,
-                new RpcObjectRequest(this.objectId),
-                CancellationToken.None).ContextFree();
-
-            var implementedServices = new HashSet<string>(servicesResponse.ImplementedServices);
             lock (this.SyncRoot)
             {
-                this.implementedServices = implementedServices;
                 this.servicesTcs = null;
             }
 
@@ -269,17 +290,7 @@ namespace SciTech.Rpc.Client.Internal
 
         internal override void UpdateImplementedServices(IReadOnlyCollection<string> implementedServices)
         {
-            lock (this.SyncRoot)
-            {
-                if (this.implementedServices == null)
-                {
-                    this.implementedServices = implementedServices as HashSet<string> ?? new HashSet<string>(implementedServices);
-                }
-                else if (!ReferenceEquals(this.implementedServices, implementedServices) && !this.implementedServices.SetEquals(implementedServices))
-                {
-                    throw new RpcFailureException(RpcFailure.InvalidData, $"The implemented services of RPC object {this.objectId} don't match the services known by its proxy.");
-                }
-            }
+            this.SetImplementedServices(implementedServices);
         }
 
         /// <summary>
@@ -859,6 +870,29 @@ namespace SciTech.Rpc.Client.Internal
             }
 
             return removedEventData;
+        }
+
+        /// <summary>
+        /// Sets the services implemented by the server side object, if they are not known yet.
+        /// </summary>
+        /// <returns>The implemented services of the proxy.</returns>
+        /// <exception cref="RpcFailureException">Thrown with <see cref="RpcFailure.InvalidData"/> if the services don't
+        /// match the services already known by this proxy.</exception>
+        private HashSet<string> SetImplementedServices(IReadOnlyCollection<string> implementedServices)
+        {
+            lock (this.SyncRoot)
+            {
+                if (this.implementedServices == null)
+                {
+                    this.implementedServices = implementedServices as HashSet<string> ?? new HashSet<string>(implementedServices);
+                }
+                else if (!ReferenceEquals(this.implementedServices, implementedServices) && !this.implementedServices.SetEquals(implementedServices))
+                {
+                    throw new RpcFailureException(RpcFailure.InvalidData, $"The implemented services of RPC object {this.objectId} don't match the services known by its proxy.");
+                }
+
+                return this.implementedServices;
+            }
         }
 
         [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Exceptions reported using EventHandlerFailed")]

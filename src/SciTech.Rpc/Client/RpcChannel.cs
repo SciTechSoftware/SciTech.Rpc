@@ -110,6 +110,21 @@ namespace SciTech.Rpc.Client
             return GetServiceInstanceCore<TService>(objectId, implementedServices, syncContext);
         }
 
+        /// <summary>
+        /// Gives the services implemented by an object, e.g. from a services query, to its proxies.
+        /// </summary>
+        /// <exception cref="RpcFailureException">Thrown with <see cref="RpcFailure.InvalidData"/> if the known services of the object don't match.</exception>
+        internal void UpdateImplementedServices(RpcObjectId objectId, IReadOnlyCollection<string> implementedServices)
+        {
+            lock (this.SyncRoot)
+            {
+                if (this.serviceInstances.TryGetValue(objectId, out var servicesList))
+                {
+                    UpdateImplementedServices(servicesList, implementedServices);
+                }
+            }
+        }
+
         public TService GetServiceSingleton<TService>(SynchronizationContext? syncContext) where TService : class
         {
             return GetServiceInstanceCore<TService>(RpcObjectId.Empty, null, syncContext);
@@ -211,18 +226,27 @@ namespace SciTech.Rpc.Client
 
             if (knownServices != null)
             {
-                foreach (var wService in servicesList)
-                {
-                    if (wService.TryGetTarget(out var proxyBase))
-                    {
-                        proxyBase.UpdateImplementedServices(knownServices);
-                    }
-                }
-
+                UpdateImplementedServices(servicesList, knownServices);
                 implementedServices = knownServices;
+
+                if (existingService != null)
+                {
+                    RpcClientServiceNames<TService>.EnsureImplemented(knownServices);
+                }
             }
 
             return existingService;
+        }
+
+        private static void UpdateImplementedServices(List<WeakReference<RpcProxyBase>> servicesList, IReadOnlyCollection<string> implementedServices)
+        {
+            foreach (var wService in servicesList)
+            {
+                if (wService.TryGetTarget(out var proxyBase))
+                {
+                    proxyBase.UpdateImplementedServices(implementedServices);
+                }
+            }
         }
     }
 }

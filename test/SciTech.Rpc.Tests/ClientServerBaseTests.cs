@@ -12,6 +12,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace SciTech.Rpc.Tests
@@ -531,6 +532,92 @@ namespace SciTech.Rpc.Tests
 
                 GC.KeepAlive(baseService);
                 GC.KeepAlive(firstService);
+            }
+            finally
+            {
+                await host.ShutdownAsync();
+            }
+        }
+
+        [Test]
+        public async Task ObjectProxies_Should_ValidateRequestedServices()
+        {
+            var serverBuilder = new RpcServiceDefinitionsBuilder();
+            serverBuilder.RegisterService<IFirstDerivedService>();
+
+            var (host, connection) = this.CreateServerAndConnection(serverBuilder);
+            host.Start();
+            try
+            {
+                using var publishScope = host.ServicePublisher.PublishInstance<IFirstDerivedService>(new FirstDerivedServiceImpl());
+                var objectRef = publishScope.Value;
+
+                // Retrieved by object id, the implemented services are not known, so the service is not validated.
+                var secondService = connection.GetServiceInstance<ISecondDerivedService>(objectRef.ObjectId, null);
+
+                Assert.Throws<RpcServiceUnavailableException>(() => connection.GetServiceInstance<ISecondDerivedService>((RpcObjectRef)objectRef, null));
+                Assert.Throws<RpcServiceUnavailableException>(() => connection.GetServiceInstance<ISecondDerivedService>(objectRef.ObjectId, null));
+
+                GC.KeepAlive(secondService);
+            }
+            finally
+            {
+                await host.ShutdownAsync();
+            }
+        }
+
+        [Test]
+        public async Task QueriedServices_Should_BeSharedWithOtherProxies()
+        {
+            var serverBuilder = new RpcServiceDefinitionsBuilder();
+            serverBuilder.RegisterService<IFirstDerivedService>();
+
+            var (host, connection) = this.CreateServerAndConnection(serverBuilder);
+            host.Start();
+            try
+            {
+                using var publishScope = host.ServicePublisher.PublishInstance<IFirstDerivedService>(new FirstDerivedServiceImpl());
+                var objectRef = publishScope.Value;
+
+                var firstProxy = (IRpcProxy)connection.GetServiceInstance<ICommonBaseService>(objectRef.ObjectId, null);
+                var secondProxy = (IRpcProxy)connection.GetServiceInstance<ICommonBaseService>(objectRef.ObjectId, new SynchronizationContext());
+                Assert.AreNotSame(firstProxy, secondProxy);
+                Assert.IsEmpty(((RpcProxyBase)secondProxy).ImplementedServices);
+
+                // The services are queried by the first proxy, and the cast fails without retrieving another proxy.
+                Assert.IsNull(await firstProxy.TryCastAsync<ISecondDerivedService>().DefaultTimeout());
+
+                CollectionAssert.AreEquivalent(objectRef.ImplementedServices, ((RpcProxyBase)firstProxy).ImplementedServices);
+                CollectionAssert.AreEquivalent(objectRef.ImplementedServices, ((RpcProxyBase)secondProxy).ImplementedServices);
+            }
+            finally
+            {
+                await host.ShutdownAsync();
+            }
+        }
+
+        [Test]
+        public async Task FailedServicesQuery_Should_FailAllCallers()
+        {
+            var serverBuilder = new RpcServiceDefinitionsBuilder();
+            serverBuilder.RegisterService<IFirstDerivedService>();
+
+            var (host, connection) = this.CreateServerAndConnection(serverBuilder);
+            host.Start();
+            try
+            {
+                var publishScope = host.ServicePublisher.PublishInstance<IFirstDerivedService>(new FirstDerivedServiceImpl());
+                var proxy = (IRpcProxy)connection.GetServiceInstance<ICommonBaseService>(publishScope.Value.ObjectId, null);
+                publishScope.Dispose();
+
+                // Callers waiting for the same query and later callers fail, instead of waiting forever.
+                var castTasks = new[] { proxy.TryCastAsync<IFirstDerivedService>(), proxy.TryCastAsync<IFirstDerivedService>() };
+                foreach (var castTask in castTasks)
+                {
+                    Assert.IsNotInstanceOf<TimeoutException>(Assert.CatchAsync(() => castTask.DefaultTimeout()));
+                }
+
+                Assert.IsNotInstanceOf<TimeoutException>(Assert.CatchAsync(() => proxy.TryCastAsync<IFirstDerivedService>().DefaultTimeout()));
             }
             finally
             {

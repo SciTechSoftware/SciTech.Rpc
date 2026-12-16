@@ -500,6 +500,45 @@ namespace SciTech.Rpc.Tests
         }
 
         [Test]
+        public async Task ObjectProxies_Should_ShareImplementedServices()
+        {
+            var serverBuilder = new RpcServiceDefinitionsBuilder();
+            serverBuilder.RegisterService<IFirstDerivedService>();
+
+            var (host, connection) = this.CreateServerAndConnection(serverBuilder);
+            host.Start();
+            try
+            {
+                using var publishScope = host.ServicePublisher.PublishInstance<IFirstDerivedService>(new FirstDerivedServiceImpl());
+                var objectRef = publishScope.Value;
+
+                // Retrieved by object id, the implemented services are not known.
+                var baseService = connection.GetServiceInstance<ICommonBaseService>(objectRef.ObjectId, null);
+                Assert.IsEmpty(((RpcProxyBase)(object)baseService).ImplementedServices);
+
+                // Retrieved by object ref, the existing proxy is returned and gets the implemented services.
+                Assert.AreSame(baseService, connection.GetServiceInstance<ICommonBaseService>((RpcObjectRef)objectRef, null));
+                CollectionAssert.AreEquivalent(objectRef.ImplementedServices, ((RpcProxyBase)(object)baseService).ImplementedServices);
+
+                // A new proxy of the object gets the implemented services of the existing one.
+                var firstService = connection.GetServiceInstance<IFirstDerivedService>(objectRef.ObjectId, null);
+                Assert.AreNotSame(baseService, firstService);
+                CollectionAssert.AreEquivalent(objectRef.ImplementedServices, ((RpcProxyBase)(object)firstService).ImplementedServices);
+
+                var conflictingRef = new RpcObjectRef(objectRef.ServerConnection, objectRef.ObjectId, new[] { "SciTech.Rpc.Tests.SecondDerivedService" });
+                var failure = Assert.Throws<RpcFailureException>(() => connection.GetServiceInstance<ICommonBaseService>(conflictingRef, null));
+                Assert.AreEqual(RpcFailure.InvalidData, failure.Failure);
+
+                GC.KeepAlive(baseService);
+                GC.KeepAlive(firstService);
+            }
+            finally
+            {
+                await host.ShutdownAsync();
+            }
+        }
+
+        [Test]
         public async Task PlainEventHandlerTest()
         {
             var serverBuilder = new RpcServiceDefinitionsBuilder();

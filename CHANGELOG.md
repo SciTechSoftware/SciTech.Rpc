@@ -104,3 +104,6 @@ packages and parts of the public API, and the Lightweight discovery protocol.
   generated proxy type, and the services implemented by the first object were used for all of them. So when two
   objects implementing different derived services were retrieved through a common base service, `TryCastAsync` to
   the derived service of the second object failed, unless the derived services were known service types.
+* Retrieving an object by its `RpcObjectRef` after retrieving it by object id created a second proxy for the same
+  service, instead of returning the existing one. The proxies of an object now share its implemented services, and
+  conflicting implemented services cause an `RpcFailureException` with `RpcFailure.InvalidData`.

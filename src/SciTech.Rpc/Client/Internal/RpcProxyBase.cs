@@ -88,7 +88,11 @@ namespace SciTech.Rpc.Client.Internal
 
         protected object SyncRoot { get; } = new object();
 
-        public abstract bool ImplementsServices(IReadOnlyCollection<string>? otherServices);
+        /// <summary>
+        /// Sets the services implemented by the server side object, if they are not known yet.
+        /// </summary>
+        /// <exception cref="RpcFailureException">Thrown with <see cref="RpcFailure.InvalidData"/> if other services are already known.</exception>
+        internal abstract void UpdateImplementedServices(IReadOnlyCollection<string> implementedServices);
 
         /// <summary>
         /// Protected to make it easier to use by dynamically generated code.
@@ -263,10 +267,19 @@ namespace SciTech.Rpc.Client.Internal
             return implementedServices;
         }
 
-        public override bool ImplementsServices(IReadOnlyCollection<string>? otherServices)
+        internal override void UpdateImplementedServices(IReadOnlyCollection<string> implementedServices)
         {
-            return otherServices == null || otherServices.Count == 0
-                || (this.implementedServices != null && this.implementedServices.IsSupersetOf(otherServices));
+            lock (this.SyncRoot)
+            {
+                if (this.implementedServices == null)
+                {
+                    this.implementedServices = implementedServices as HashSet<string> ?? new HashSet<string>(implementedServices);
+                }
+                else if (!ReferenceEquals(this.implementedServices, implementedServices) && !this.implementedServices.SetEquals(implementedServices))
+                {
+                    throw new RpcFailureException(RpcFailure.InvalidData, $"The implemented services of RPC object {this.objectId} don't match the services known by its proxy.");
+                }
+            }
         }
 
         /// <summary>

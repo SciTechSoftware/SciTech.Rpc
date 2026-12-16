@@ -107,20 +107,14 @@ namespace SciTech.Rpc.Client.Internal
         /// <returns></returns>
         private static List<RpcServiceInfo> GetAllServices<TService>(
             IReadOnlyCollection<string>? implementedServices, 
-            IReadOnlyDictionary<string, IReadOnlyList<Type>>? knownServiceTypes)
+            IReadOnlyDictionary<string, IReadOnlyList<Type>>? knownServiceTypes) where TService : class
         {
             var interfaceServices = RpcBuilderUtil.GetAllServices(typeof(TService), RpcServiceDefinitionSide.Client, false);
             if (implementedServices?.Count > 0)
             {
                 // We have information about implemented services on the server side.
                 // Make sure that the interfaceServices are actually implemented
-                foreach (var interfaceService in interfaceServices)
-                {
-                    if (!implementedServices.Any(s => s == interfaceService.FullName))
-                    {
-                        throw new RpcServiceUnavailableException($"Service '{interfaceService.FullName}' is not implemented.");
-                    }
-                }
+                RpcClientServiceNames<TService>.EnsureImplemented(implementedServices);
 
                 // And add all known service interfaces.
                 if (knownServiceTypes != null)

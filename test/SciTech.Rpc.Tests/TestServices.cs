@@ -309,6 +309,24 @@ namespace SciTech.Rpc.Tests
 
 
     [RpcService]
+    public interface ICommonBaseService
+    {
+        string GetName();
+    }
+
+    [RpcService]
+    public interface IFirstDerivedService : ICommonBaseService
+    {
+        int GetFirstValue();
+    }
+
+    [RpcService]
+    public interface ISecondDerivedService : ICommonBaseService
+    {
+        int GetSecondValue();
+    }
+
+    [RpcService]
     public interface IThermostatService : IDeviceService
     {
         void ScanTo(double temp);
@@ -930,6 +948,20 @@ namespace SciTech.Rpc.Tests
             await Task.Delay(delay, cancellationToken);
             return a + b;
         }
+    }
+
+    public class FirstDerivedServiceImpl : IFirstDerivedService
+    {
+        public int GetFirstValue() => 1;
+
+        public string GetName() => "First";
+    }
+
+    public class SecondDerivedServiceImpl : ISecondDerivedService
+    {
+        public string GetName() => "Second";
+
+        public int GetSecondValue() => 2;
     }
 
     public class ThermostatServiceImpl : DeviceServiceImpl, IThermostatService

@@ -73,7 +73,7 @@ namespace SciTech.Rpc.Client.Internal
                 (Func<TProxyArgs, TMethodDef[], RpcProxyBase> proxyCreator, TMethodDef[] proxyMethodDefs) 
                     = proxyTypeBuilder.BuildObjectProxyFactory<TProxyArgs>();                
 
-                RpcObjectProxyFactory newFactory = this.CreateProxyFactory(proxyCreator, implementedServices, proxyMethodDefs);
+                RpcObjectProxyFactory newFactory = this.CreateProxyFactory(proxyCreator, proxyMethodDefs);
 
                 this.generatedFactories.Add(key, newFactory);
 
@@ -147,7 +147,6 @@ namespace SciTech.Rpc.Client.Internal
 
         protected abstract RpcObjectProxyFactory CreateProxyFactory(
             Func<TProxyArgs, TMethodDef[], RpcProxyBase> proxyCreator,
-            IReadOnlyCollection<string>? implementedServices,
             TMethodDef[] proxyMethods);
     }
 }

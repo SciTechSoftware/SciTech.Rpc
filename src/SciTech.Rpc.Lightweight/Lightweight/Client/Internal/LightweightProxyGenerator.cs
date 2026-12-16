@@ -35,10 +35,9 @@ namespace SciTech.Rpc.Lightweight.Client.Internal
 
         protected override RpcObjectProxyFactory CreateProxyFactory(
             Func<LightweightProxyArgs, LightweightMethodDef[], RpcProxyBase> proxyCreator,
-            IReadOnlyCollection<string>? implementedServices,
             LightweightMethodDef[] proxyMethods)
         {
-            return (RpcObjectId objectId, IRpcChannel connection, SynchronizationContext? syncContext) =>
+            return (RpcObjectId objectId, IReadOnlyCollection<string>? implementedServices, IRpcChannel connection, SynchronizationContext? syncContext) =>
             {
                 if (connection is LightweightRpcConnection lightweightConnection)
                 {

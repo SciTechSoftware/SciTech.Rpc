@@ -17,7 +17,7 @@ using System.Threading;
 
 namespace SciTech.Rpc.Client.Internal
 {
-    public delegate RpcProxyBase RpcObjectProxyFactory(RpcObjectId objectId, IRpcChannel connection, SynchronizationContext? synchronizationContext);
+    public delegate RpcProxyBase RpcObjectProxyFactory(RpcObjectId objectId, IReadOnlyCollection<string>? implementedServices, IRpcChannel connection, SynchronizationContext? synchronizationContext);
 
     public delegate RpcProxyBase RpcSingletonProxyFactory(RpcObjectId objectId, IRpcChannel connection, SynchronizationContext? synchronizationContext);
 

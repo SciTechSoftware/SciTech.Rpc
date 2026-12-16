@@ -2,6 +2,7 @@ using Moq;
 using NUnit.Framework;
 using SciTech.NetMemProfiler;
 using SciTech.Rpc.Client;
+using SciTech.Rpc.Client.Internal;
 using SciTech.Rpc.Internal;
 using SciTech.Rpc.Serialization;
 using SciTech.Rpc.Server;
@@ -94,6 +95,46 @@ namespace SciTech.Rpc.Tests
 
                     await connection.ShutdownAsync();
                 }
+            }
+            finally
+            {
+                await host.ShutdownAsync();
+            }
+        }
+
+        [Test]
+        public async Task BaseServiceProxies_Should_KeepTheirOwnImplementedServices()
+        {
+            var serverBuilder = new RpcServiceDefinitionsBuilder();
+            serverBuilder.RegisterService<IFirstDerivedService>()
+                .RegisterService<ISecondDerivedService>();
+
+            var (host, connection) = this.CreateServerAndConnection(serverBuilder);
+            host.Start();
+            try
+            {
+                using var firstScope = host.ServicePublisher.PublishInstance<IFirstDerivedService>(new FirstDerivedServiceImpl());
+                using var secondScope = host.ServicePublisher.PublishInstance<ISecondDerivedService>(new SecondDerivedServiceImpl());
+                var firstRef = firstScope.Value;
+                var secondRef = secondScope.Value;
+
+                // The derived services are not known service types of the client, so both proxies implement
+                // the same service interfaces, but not the same server side services.
+                var firstProxy = (IRpcProxy)connection.GetServiceInstance<ICommonBaseService>(firstRef.ObjectId, firstRef.ImplementedServices, null);
+                var secondProxy = (IRpcProxy)connection.GetServiceInstance<ICommonBaseService>(secondRef.ObjectId, secondRef.ImplementedServices, null);
+
+                CollectionAssert.AreEquivalent(firstRef.ImplementedServices, ((RpcProxyBase)firstProxy).ImplementedServices);
+                CollectionAssert.AreEquivalent(secondRef.ImplementedServices, ((RpcProxyBase)secondProxy).ImplementedServices);
+
+                var firstService = await firstProxy.TryCastAsync<IFirstDerivedService>();
+                Assert.IsNotNull(firstService);
+                Assert.AreEqual(1, firstService.GetFirstValue());
+                Assert.IsNull(await firstProxy.TryCastAsync<ISecondDerivedService>());
+
+                var secondService = await secondProxy.TryCastAsync<ISecondDerivedService>();
+                Assert.IsNotNull(secondService);
+                Assert.AreEqual(2, secondService.GetSecondValue());
+                Assert.IsNull(await secondProxy.TryCastAsync<IFirstDerivedService>());
             }
             finally
             {

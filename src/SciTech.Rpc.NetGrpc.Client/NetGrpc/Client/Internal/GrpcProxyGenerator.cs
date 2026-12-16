@@ -54,10 +54,9 @@ namespace SciTech.Rpc.NetGrpc.Client.Internal
 
         protected override RpcObjectProxyFactory CreateProxyFactory(
             Func<GrpcProxyArgs, GrpcProxyMethod[], RpcProxyBase> proxyCreator,
-            IReadOnlyCollection<string>? implementedServices,
             GrpcProxyMethod[] proxyMethods)
         {
-            return (RpcObjectId objectId, IRpcChannel connection, SynchronizationContext? syncContext) =>
+            return (RpcObjectId objectId, IReadOnlyCollection<string>? implementedServices, IRpcChannel connection, SynchronizationContext? syncContext) =>
             {
                 if (connection is IGrpcRpcChannel grpcConnection)
                 {

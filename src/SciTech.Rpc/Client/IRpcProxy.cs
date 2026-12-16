@@ -94,7 +94,7 @@ namespace SciTech.Rpc.Client
         {
             if (rpcService is RpcProxyBase proxyBase)
             {
-                return proxyBase.Channel.GetServiceInstance<TService>(proxyBase.ObjectId, proxyBase.ImplementedServices, syncContext);
+                return proxyBase.Channel.AsRpcChannel().GetServiceInstance<TService>(proxyBase.ObjectId, proxyBase.ImplementedServices, syncContext);
             }
 
 

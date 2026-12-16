@@ -91,8 +91,13 @@ namespace SciTech.Rpc.Client
             }
         }
 
-        /// <inheritdoc/>
-        public TService GetServiceInstance<TService>(
+        /// <summary>
+        /// Gets a proxy to the service instance specified by <paramref name="objectId"/>.
+        /// </summary>
+        /// <param name="implementedServices">All services implemented by the server side object, e.g. from an
+        /// <see cref="RpcObjectRef"/>, or <c>null</c> if they are not known.</param>
+        /// <exception cref="RpcDefinitionException">Thrown if the RPC definition of <typeparamref name="TService"/> is not correct.</exception>
+        internal TService GetServiceInstance<TService>(
             RpcObjectId objectId,
             IReadOnlyCollection<string>? implementedServices, 
             SynchronizationContext? syncContext) where TService : class

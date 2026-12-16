@@ -156,7 +156,7 @@ namespace SciTech.Rpc.Client
             }
 
             var serverConnection = this.GetServerConnection(connection);
-            return serverConnection.GetServiceInstance<TService>(serviceRef.ObjectId, serviceRef.ImplementedServices, syncContext);
+            return serverConnection.AsRpcChannel().GetServiceInstance<TService>(serviceRef.ObjectId, serviceRef.ImplementedServices, syncContext);
         }
 
         public TService GetServiceSingleton<TService>(RpcConnectionInfo connectionInfo, SynchronizationContext? syncContext) where TService : class

@@ -31,7 +31,7 @@ namespace SciTech.Rpc.Client
         {
             if (connection is null) throw new ArgumentNullException(nameof(connection));
 
-            return connection.GetServiceInstance<TService>(objectId, default, useSyncContext ? SynchronizationContext.Current : null);
+            return connection.AsRpcChannel().GetServiceInstance<TService>(objectId, default, useSyncContext ? SynchronizationContext.Current : null);
         }
 
         /// <summary>
@@ -46,7 +46,7 @@ namespace SciTech.Rpc.Client
         {
             if (connection is null) throw new ArgumentNullException(nameof(connection));
 
-            return connection.GetServiceInstance<TService>(objectId, default, syncContext );
+            return connection.AsRpcChannel().GetServiceInstance<TService>(objectId, default, syncContext );
         }
 
         /// <summary>
@@ -71,7 +71,7 @@ namespace SciTech.Rpc.Client
 
             if (serviceRef.ServerConnection?.Matches(connection.ConnectionInfo) == true)
             {
-                return connection.GetServiceInstance<TService>(serviceRef.ObjectId, serviceRef.ImplementedServices, useSyncContext ? SynchronizationContext.Current : null);
+                return connection.AsRpcChannel().GetServiceInstance<TService>(serviceRef.ObjectId, serviceRef.ImplementedServices, useSyncContext ? SynchronizationContext.Current : null);
             }
 
             throw new RpcFailureException(RpcFailure.ServerMismatch, "Invalid serviceRef connection.");
@@ -99,7 +99,7 @@ namespace SciTech.Rpc.Client
 
             if (serviceRef.ServerConnection?.Matches(connection.ConnectionInfo) == true)
             {
-                return connection.GetServiceInstance<TService>(serviceRef.ObjectId, serviceRef.ImplementedServices, syncContext);
+                return connection.AsRpcChannel().GetServiceInstance<TService>(serviceRef.ObjectId, serviceRef.ImplementedServices, syncContext);
             }
 
             throw new RpcFailureException(RpcFailure.ServerMismatch, "Invalid serviceRef connection.");
@@ -119,7 +119,7 @@ namespace SciTech.Rpc.Client
 
             if (serviceRef.ServerConnection?.Matches(connection.ConnectionInfo) == true)
             {
-                return connection.GetServiceInstance<TService>(serviceRef.ObjectId, serviceRef.ImplementedServices, useSyncContext ? SynchronizationContext.Current : null);
+                return connection.AsRpcChannel().GetServiceInstance<TService>(serviceRef.ObjectId, serviceRef.ImplementedServices, useSyncContext ? SynchronizationContext.Current : null);
             }
 
             throw new RpcFailureException(RpcFailure.ServerMismatch, "Invalid serviceRef connection.");
@@ -138,7 +138,7 @@ namespace SciTech.Rpc.Client
 
             if (serviceRef.ServerConnection?.Matches(connection.ConnectionInfo) == true)
             {
-                return connection.GetServiceInstance<TService>(serviceRef.ObjectId, serviceRef.ImplementedServices, syncContext);
+                return connection.AsRpcChannel().GetServiceInstance<TService>(serviceRef.ObjectId, serviceRef.ImplementedServices, syncContext);
             }
 
             throw new RpcFailureException(RpcFailure.ServerMismatch, "Invalid serviceRef connection.");
@@ -181,6 +181,12 @@ namespace SciTech.Rpc.Client
             var response = await service.GetServerInfoAsync(cancellationToken).ConfigureAwait(false);
 
             return RpcServerInfo.FromResponse(response, connection.ConnectionInfo);
+        }
+
+        internal static RpcChannel AsRpcChannel(this IRpcChannel connection)
+        {
+            return connection as RpcChannel
+                ?? throw new NotSupportedException($"Service instances can only be retrieved from an {nameof(RpcChannel)}.");
         }
     }
 }

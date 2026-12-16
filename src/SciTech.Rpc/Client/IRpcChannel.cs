@@ -10,7 +10,6 @@
 #endregion
 
 using System;
-using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -31,18 +30,6 @@ namespace SciTech.Rpc.Client
         /// Gets the options for this channel.
         /// </summary>
         ImmutableRpcClientOptions Options { get; }
-
-        /// <summary>
-        /// Gets a proxy to the service instance specified by <paramref name="objectId"/>.
-        /// </summary>
-        /// <typeparam name="TService"></typeparam>
-        /// <param name="objectId"></param>
-        /// <param name="implementedServices">Optional information about the services that 
-        /// are implemented on the server side. </param>
-        /// <param name="syncContext">Optional synchronization context to use </param>
-        /// <returns>The service proxy.</returns>
-        /// <exception cref="RpcDefinitionException">Thrown if the RPC definition of <typeparamref name="TService"/> is not correct.</exception>
-        TService GetServiceInstance<TService>(RpcObjectId objectId, IReadOnlyCollection<string>? implementedServices, SynchronizationContext? syncContext) where TService : class;
 
         /// <summary>
         /// Gets a proxy to the service singleton identified by <typeparamref name="TService"/>.

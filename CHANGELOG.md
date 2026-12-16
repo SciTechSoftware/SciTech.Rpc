@@ -31,6 +31,9 @@ packages and parts of the public API, and the Lightweight discovery protocol.
 * **Named pipe names** passed to the `NamedPipeRpcEndPoint` and `NamedPipeRpcConnection` constructors must not
   contain '?' or '#'. Everything after them was ignored, so e.g. "app#1" and "app#2" were the same end point, and a
   query can now specify the scope of the end point (see `NamedPipeScope`). End point URIs are not affected.
+* **`IRpcChannel.GetServiceInstance(objectId, implementedServices, syncContext)`** is removed. Use the
+  `GetServiceInstance` extension methods, with an object id or an `RpcObjectRef`. The implemented services of an
+  object are only taken from its `RpcObjectRef`.
 
 ### New features
 

@@ -176,7 +176,7 @@ namespace SciTech.Rpc.Client
                     this.serviceInstances.Add(refObjectId, servicesList);
                 }
 
-                var serviceInstance = serviceProxyCreator(refObjectId, this, syncContext);
+                var serviceInstance = serviceProxyCreator(refObjectId, implementedServices, this, syncContext);
                 servicesList.Add(new WeakReference<RpcProxyBase>(serviceInstance));
 
                 return (TService)(object)serviceInstance;

@@ -97,3 +97,7 @@ packages and parts of the public API, and the Lightweight discovery protocol.
   while an operation finished.
 * The finalizer of a Lightweight connection whose constructor threw, e.g. for an invalid named pipe name, crashed the
   process.
+* A proxy could report the implemented services of another object. Proxies with the same service interfaces share a
+  generated proxy type, and the services implemented by the first object were used for all of them. So when two
+  objects implementing different derived services were retrieved through a common base service, `TryCastAsync` to
+  the derived service of the second object failed, unless the derived services were known service types.

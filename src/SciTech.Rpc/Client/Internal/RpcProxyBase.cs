@@ -295,7 +295,7 @@ namespace SciTech.Rpc.Client.Internal
 
         public TService UnsafeCast<TService>() where TService : class
         {
-            return this.Channel.GetServiceInstance<TService>(this.objectId, this.implementedServices, this.SyncContext);
+            return this.Channel.AsRpcChannel().GetServiceInstance<TService>(this.objectId, this.implementedServices, this.SyncContext);
         }
 
         public Task WaitForPendingEventHandlersAsync()

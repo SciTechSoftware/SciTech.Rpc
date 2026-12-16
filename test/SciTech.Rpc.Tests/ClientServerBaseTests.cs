@@ -120,8 +120,8 @@ namespace SciTech.Rpc.Tests
 
                 // The derived services are not known service types of the client, so both proxies implement
                 // the same service interfaces, but not the same server side services.
-                var firstProxy = (IRpcProxy)connection.GetServiceInstance<ICommonBaseService>(firstRef.ObjectId, firstRef.ImplementedServices, null);
-                var secondProxy = (IRpcProxy)connection.GetServiceInstance<ICommonBaseService>(secondRef.ObjectId, secondRef.ImplementedServices, null);
+                var firstProxy = (IRpcProxy)connection.GetServiceInstance<ICommonBaseService>((RpcObjectRef)firstRef, null);
+                var secondProxy = (IRpcProxy)connection.GetServiceInstance<ICommonBaseService>((RpcObjectRef)secondRef, null);
 
                 CollectionAssert.AreEquivalent(firstRef.ImplementedServices, ((RpcProxyBase)firstProxy).ImplementedServices);
                 CollectionAssert.AreEquivalent(secondRef.ImplementedServices, ((RpcProxyBase)secondProxy).ImplementedServices);
